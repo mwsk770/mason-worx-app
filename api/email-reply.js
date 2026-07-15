@@ -1,5 +1,5 @@
 const { runAssistant } = require('./_lib/assistant');
-const { ADMIN_EMAIL } = require('./_lib/clock');
+const { ADMIN_EMAIL, isAdmin } = require('./_lib/clock');
 const { sendEmail } = require('./_lib/email');
 
 // Inbound email webhook: lets the admin reply to a clock-request email (or
@@ -23,8 +23,8 @@ module.exports = async (req, res) => {
         const emailMatch = String(rawFrom).match(/[\w.+-]+@[\w-]+\.[\w.]+/);
         const fromEmail = emailMatch ? emailMatch[0].toLowerCase() : '';
 
-        // Only the admin may drive actions by email.
-        if (!fromEmail || fromEmail !== ADMIN_EMAIL.toLowerCase()) {
+        // Only an admin may drive actions by email.
+        if (!fromEmail || !(await isAdmin(fromEmail))) {
             console.warn('Ignoring inbound email from unauthorized sender:', rawFrom);
             return res.status(200).json({ ignored: true });
         }
@@ -48,7 +48,7 @@ module.exports = async (req, res) => {
         const reply = await runAssistant(message, fromEmail);
 
         await sendEmail({
-            to: ADMIN_EMAIL,
+            to: fromEmail || ADMIN_EMAIL,
             subject: subject.startsWith('Re:') ? subject : `Re: ${subject}`,
             text: reply
         });

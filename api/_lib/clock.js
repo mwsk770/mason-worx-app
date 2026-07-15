@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const { readRows, appendRow, updateRow, readUsers } = require('./sheets');
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'sendykantor@gmail.com';
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'alex@masonworxnj.com';
 const TIMEZONE = process.env.APP_TIMEZONE || 'America/New_York';
 
 // Secret for signing approve/deny links in emails. Falls back to a value
