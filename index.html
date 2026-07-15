@@ -96,7 +96,7 @@
             background-color: #e08e0b;
         }
         /* Form Elements */
-        input, select {
+        input, select, textarea {
             width: 100%;
             padding: 10px;
             margin-bottom: 15px;
@@ -104,6 +104,83 @@
             border: 1px solid #444;
             border-radius: 8px;
             color: #e0e0e0;
+            font-family: inherit;
+            box-sizing: border-box;
+        }
+        /* Time Clock */
+        .clock-buttons {
+            display: flex;
+            gap: 12px;
+            margin: 15px 0;
+        }
+        .clock-buttons button {
+            flex: 1;
+            padding: 16px;
+            font-size: 1.1rem;
+        }
+        .clock-buttons .clock-out-btn {
+            background-color: #c0392b;
+        }
+        .clock-buttons .clock-out-btn:hover {
+            background-color: #a93226;
+        }
+        .clock-status {
+            margin: 10px 0;
+            color: #999;
+        }
+        .clock-request-box {
+            margin-top: 25px;
+            background-color: #333;
+            border-radius: 12px;
+            padding: 15px;
+        }
+        .clock-request-box input, .clock-request-box select, .clock-request-box textarea {
+            background-color: #2a2a2a;
+        }
+        /* Clock Requests (admin) */
+        .clock-request-item {
+            background-color: #2c2c2c;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+        }
+        .clock-request-item .cr-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .clock-request-item .cr-actions button {
+            flex: 1;
+            padding: 6px 8px;
+            font-size: 0.85rem;
+        }
+        .clock-request-item .cr-deny {
+            background-color: #c0392b;
+        }
+        .clock-request-item .cr-adjust {
+            background-color: #555;
+        }
+        /* AI Assistant */
+        .ai-assistant ul {
+            list-style: none;
+            max-height: 260px;
+            overflow-y: auto;
+            margin-bottom: 10px;
+            padding: 0;
+        }
+        .ai-assistant li {
+            margin-bottom: 10px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            white-space: pre-wrap;
+            font-size: 0.9rem;
+        }
+        .ai-assistant li.ai-user {
+            background-color: #3a3a3a;
+        }
+        .ai-assistant li.ai-bot {
+            background-color: #2c3a2c;
         }
         /* Autocomplete */
         .autocomplete-container {
@@ -523,6 +600,7 @@
             <li id="onboardingLink"><a href="#" data-section="onboarding">Onboarding</a></li>
             <li><a href="#" data-section="job-intake">Job Intake</a></li>
             <li><a href="#" data-section="dashboard" class="active">Dashboard</a></li>
+            <li><a href="#" data-section="time-clock">Time Clock</a></li>
             <li id="userManagementLink" style="display: none;"><a href="#" data-section="user-management">User Management</a></li>
         </ul>
     </nav>
@@ -651,6 +729,42 @@
                     <h2>Laborer Check-In</h2>
                     <img src="https://via.placeholder.com/100?text=QR+Code" alt="QR Code">
                 </div>
+                <div class="dashboard-card" id="clockRequestsCard" style="display: none;">
+                    <h2>Clock Requests <button style="float:right;padding:4px 10px;font-size:0.8rem" onclick="loadClockRequests()">⟳</button></h2>
+                    <div id="clockRequestsList"><p style="color:#999">Loading...</p></div>
+                </div>
+                <div class="dashboard-card ai-assistant" id="aiAssistantCard" style="display: none;">
+                    <h2>AI Assistant</h2>
+                    <p style="color:#999;font-size:0.85rem;margin-bottom:8px">Ask things like "do I have any open clock requests?" or "approve John's clock in but make it 7am".</p>
+                    <ul id="aiMessages"></ul>
+                    <input type="text" id="aiInput" placeholder="Ask the assistant..." style="margin-bottom:8px">
+                    <button onclick="askAssistant()" id="aiSendBtn">Send</button>
+                </div>
+            </div>
+        </div>
+        <!-- Time Clock Section -->
+        <div id="time-clock" class="section">
+            <h1>Time Clock</h1>
+            <p class="clock-status" id="clockStatus">Tap a button to clock in or out. Your location is recorded with each punch.</p>
+            <div class="clock-buttons">
+                <button onclick="clockAction('in')">Clock In</button>
+                <button class="clock-out-btn" onclick="clockAction('out')">Clock Out</button>
+            </div>
+            <div class="clock-request-box">
+                <h2>Clock in/out not working here?</h2>
+                <p style="color:#999;margin-bottom:12px">Send a request instead. The office gets an email with your location and can approve it — the punch is recorded from the time you pick.</p>
+                <form id="clockRequestForm" onsubmit="submitClockRequest(event)">
+                    <select id="crType" required>
+                        <option value="in">Request Clock IN</option>
+                        <option value="out">Request Clock OUT</option>
+                    </select>
+                    <label style="color:#999;font-size:0.85rem">Time of the punch:</label>
+                    <input type="datetime-local" id="crTime" required>
+                    <input type="text" id="crJobLocation" placeholder="Different job location / address (optional)">
+                    <textarea id="crNotes" rows="3" placeholder="Notes for the office (optional) — e.g. why the clock in isn't working, which job you're on"></textarea>
+                    <button type="submit" id="crSubmitBtn">Send Request</button>
+                </form>
+                <p class="clock-status" id="clockRequestStatus"></p>
             </div>
         </div>
         <!-- User Management Section -->
@@ -799,6 +913,7 @@ async function writeSheetData(sheet, data) {
                     });
                     if (user.role === 'Admin') {
                         userManagementLink.style.display = 'block';
+                        showAdminClockFeatures();
                     }
                     if (user.firstLogin) {
                         document.getElementById('passwordModal').style.display = 'block';
@@ -844,6 +959,7 @@ async function writeSheetData(sheet, data) {
                 });
                 if (user.role === 'Admin') {
                     userManagementLink.style.display = 'block';
+                    showAdminClockFeatures();
                 }
                 if (user.firstLogin) {
                     document.getElementById('passwordModal').style.display = 'block';
@@ -1340,6 +1456,236 @@ async function writeSheetData(sheet, data) {
         }
 
         document.getElementById('live-tracking-tile').addEventListener('click', toggleLiveTrackingTile);
+
+        // ===================== Time Clock =====================
+
+        function getCurrentUser() {
+            const email = localStorage.getItem('loggedInUser');
+            if (!email) return null;
+            return users.find(u => u.email === email) || { email: email, name: email, role: '' };
+        }
+
+        function getPosition() {
+            return new Promise((resolve) => {
+                if (!navigator.geolocation) return resolve(null);
+                navigator.geolocation.getCurrentPosition(
+                    pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+                    () => resolve(null),
+                    { enableHighAccuracy: true, timeout: 10000 }
+                );
+            });
+        }
+
+        // Pre-fill the request time with "now" in the phone's local time.
+        function setDefaultRequestTime() {
+            const el = document.getElementById('crTime');
+            if (!el) return;
+            const now = new Date();
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            el.value = now.toISOString().slice(0, 16);
+        }
+        setDefaultRequestTime();
+
+        // Direct clock in/out (normal path)
+        async function clockAction(type) {
+            const user = getCurrentUser();
+            if (!user) {
+                alert('Please log in first.');
+                return;
+            }
+            const statusEl = document.getElementById('clockStatus');
+            statusEl.textContent = 'Getting your location...';
+            const position = await getPosition();
+            statusEl.textContent = 'Recording...';
+            try {
+                const response = await fetch('/api/clock-in-out', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: user.email,
+                        name: user.name,
+                        type: type,
+                        latitude: position ? position.latitude : null,
+                        longitude: position ? position.longitude : null
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.error || 'Failed to record.');
+                statusEl.textContent = `✓ Clocked ${type} at ${result.display}.`;
+            } catch (error) {
+                statusEl.textContent = `Could not clock ${type} (${error.message}). Use the request form below instead.`;
+            }
+        }
+
+        // Clock request (fallback when the clock in isn't working)
+        async function submitClockRequest(event) {
+            event.preventDefault();
+            const user = getCurrentUser();
+            if (!user) {
+                alert('Please log in first.');
+                return;
+            }
+            const btn = document.getElementById('crSubmitBtn');
+            const statusEl = document.getElementById('clockRequestStatus');
+            btn.disabled = true;
+            statusEl.textContent = 'Getting your location...';
+            const position = await getPosition();
+            statusEl.textContent = 'Sending request...';
+
+            const timeValue = document.getElementById('crTime').value;
+            try {
+                const response = await fetch('/api/clock-request', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: user.email,
+                        name: user.name,
+                        type: document.getElementById('crType').value,
+                        requestedTime: timeValue ? new Date(timeValue).toISOString() : new Date().toISOString(),
+                        latitude: position ? position.latitude : null,
+                        longitude: position ? position.longitude : null,
+                        jobLocation: document.getElementById('crJobLocation').value.trim(),
+                        notes: document.getElementById('crNotes').value.trim()
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.error || 'Failed to send request.');
+                statusEl.textContent = result.emailSent
+                    ? '✓ Request sent. The office has been emailed and will approve it shortly.'
+                    : '✓ Request saved. (Email notification could not be sent — the office will see it on the dashboard.)';
+                document.getElementById('clockRequestForm').reset();
+                setDefaultRequestTime();
+            } catch (error) {
+                statusEl.textContent = 'Error: ' + error.message;
+            }
+            btn.disabled = false;
+        }
+
+        // ===================== Admin: Clock Requests + AI Assistant =====================
+
+        function showAdminClockFeatures() {
+            document.getElementById('clockRequestsCard').style.display = 'block';
+            document.getElementById('aiAssistantCard').style.display = 'block';
+            loadClockRequests();
+        }
+
+        function formatRequestTime(iso) {
+            const d = new Date(iso);
+            return isNaN(d.getTime()) ? (iso || '') : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        }
+
+        async function loadClockRequests() {
+            const list = document.getElementById('clockRequestsList');
+            try {
+                const response = await fetch('/api/clock-request?status=Pending');
+                const data = await response.json();
+                const requests = data.requests || [];
+                if (requests.length === 0) {
+                    list.innerHTML = '<p style="color:#999">No pending clock requests.</p>';
+                    return;
+                }
+                list.innerHTML = '';
+                requests.forEach(r => {
+                    const div = document.createElement('div');
+                    div.className = 'clock-request-item';
+                    const maps = r.latitude && r.longitude
+                        ? `<a href="https://www.google.com/maps?q=${r.latitude},${r.longitude}" target="_blank" style="color:#f39c12">📍 their location</a>`
+                        : 'location not captured';
+                    div.innerHTML = `
+                        <strong>${r.name || r.email}</strong> — clock <strong>${r.type.toUpperCase()}</strong> at <strong>${formatRequestTime(r.requestedTime)}</strong><br>
+                        ${maps}<br>
+                        Job written in: ${r.jobLocation ? r.jobLocation : '<em>none</em>'}<br>
+                        Notes: ${r.notes ? r.notes : '<em>none</em>'}
+                        <div class="cr-actions">
+                            <button onclick="resolveRequest('${r.id}', 'approve', false)">Approve</button>
+                            <button class="cr-adjust" onclick="resolveRequest('${r.id}', 'approve', true)">Adjust</button>
+                            <button class="cr-deny" onclick="resolveRequest('${r.id}', 'deny', false)">Deny</button>
+                        </div>`;
+                    list.appendChild(div);
+                });
+            } catch (error) {
+                list.innerHTML = '<p style="color:#e57373">Could not load requests: ' + error.message + '</p>';
+            }
+        }
+
+        async function resolveRequest(id, action, adjust) {
+            const user = getCurrentUser();
+            if (!user) return;
+            const body = { adminEmail: user.email, id: id, action: action };
+            if (action === 'deny') {
+                const note = prompt('Reason for denying (optional):');
+                if (note === null) return;
+                body.note = note;
+            }
+            if (adjust) {
+                const time = prompt('New time for the punch (leave blank to keep requested time).\nFormat: e.g. "2026-07-15 07:00"');
+                if (time === null) return;
+                if (time.trim()) {
+                    const parsed = new Date(time.trim().replace(' ', 'T'));
+                    if (isNaN(parsed.getTime())) {
+                        alert('Could not understand that time. Use a format like 2026-07-15 07:00');
+                        return;
+                    }
+                    body.time = parsed.toISOString();
+                }
+                const job = prompt('Assign to job (leave blank to keep what the worker wrote):');
+                if (job === null) return;
+                if (job.trim()) body.job = job.trim();
+            }
+            try {
+                const response = await fetch('/api/clock-request-resolve', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.error || 'Failed.');
+                alert(action === 'approve' ? 'Approved — time entry recorded.' : 'Request denied.');
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+            loadClockRequests();
+        }
+
+        function addAiMessage(text, who) {
+            const ul = document.getElementById('aiMessages');
+            const li = document.createElement('li');
+            li.className = who === 'user' ? 'ai-user' : 'ai-bot';
+            li.textContent = text;
+            ul.appendChild(li);
+            ul.scrollTop = ul.scrollHeight;
+        }
+
+        async function askAssistant() {
+            const user = getCurrentUser();
+            const input = document.getElementById('aiInput');
+            const message = input.value.trim();
+            if (!user || !message) return;
+            input.value = '';
+            addAiMessage(message, 'user');
+            const btn = document.getElementById('aiSendBtn');
+            btn.disabled = true;
+            btn.textContent = 'Thinking...';
+            try {
+                const response = await fetch('/api/assistant', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: user.email, message: message })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'Assistant failed.');
+                addAiMessage(result.reply, 'bot');
+            } catch (error) {
+                addAiMessage('Error: ' + error.message, 'bot');
+            }
+            btn.disabled = false;
+            btn.textContent = 'Send';
+            loadClockRequests();
+        }
+
+        document.getElementById('aiInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') askAssistant();
+        });
     </script>
 </body>
 </html>
