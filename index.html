@@ -96,7 +96,7 @@
             background-color: #e08e0b;
         }
         /* Form Elements */
-        input, select {
+        input, select, textarea {
             width: 100%;
             padding: 10px;
             margin-bottom: 15px;
@@ -104,6 +104,28 @@
             border: 1px solid #444;
             border-radius: 8px;
             color: #e0e0e0;
+        }
+        textarea {
+            font-family: inherit;
+            resize: vertical;
+        }
+        /* Lead Response */
+        .lead-email-result {
+            display: none;
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #2c2c2c;
+            border: 1px solid #3a3a3a;
+            border-radius: 8px;
+        }
+        .lead-email-result .email-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .lead-email-status {
+            color: #f39c12;
+            margin-bottom: 10px;
         }
         /* Autocomplete */
         .autocomplete-container {
@@ -522,6 +544,7 @@
         <ul id="navMenu">
             <li id="onboardingLink"><a href="#" data-section="onboarding">Onboarding</a></li>
             <li><a href="#" data-section="job-intake">Job Intake</a></li>
+            <li><a href="#" data-section="lead-response">Lead Response</a></li>
             <li><a href="#" data-section="dashboard" class="active">Dashboard</a></li>
             <li id="userManagementLink" style="display: none;"><a href="#" data-section="user-management">User Management</a></li>
         </ul>
@@ -562,6 +585,34 @@
                 <p><strong>POC:</strong> <span id="previewPoc"></span></p>
                 <p><strong>Job Type:</strong> <span id="previewJobType"></span></p>
                 <p><strong>Files:</strong> <span id="previewFiles"></span></p>
+            </div>
+        </div>
+        <!-- Lead Response Section -->
+        <div id="lead-response" class="section">
+            <h1>Lead Response</h1>
+            <p style="margin-bottom: 15px;">Type your rough response below and the AI will turn it into a professional email you can send to the lead.</p>
+            <form id="leadResponseForm" onsubmit="generateLeadEmail(event)">
+                <input type="text" id="leadName" placeholder="Lead Name (e.g., John Smith)">
+                <input type="email" id="leadEmail" placeholder="Lead Email">
+                <input type="text" id="leadRegarding" placeholder="What did they ask about? (e.g., brick patio estimate)">
+                <textarea id="leadNotes" rows="5" placeholder="Your rough response (e.g., 'yeah we can do it, probably 2 weeks out, need to see the site first, ballpark 5-8k depending on materials')" required></textarea>
+                <select id="leadTone">
+                    <option value="Professional">Professional</option>
+                    <option value="Friendly">Friendly</option>
+                    <option value="Formal">Formal</option>
+                </select>
+                <button type="submit" id="generateEmailBtn">Generate Professional Email</button>
+            </form>
+            <p class="lead-email-status" id="leadEmailStatus" style="display: none;"></p>
+            <div class="lead-email-result" id="leadEmailResult">
+                <h2>Draft Email (edit as needed)</h2>
+                <input type="text" id="draftSubject" placeholder="Subject">
+                <textarea id="draftBody" rows="12"></textarea>
+                <div class="email-actions">
+                    <button onclick="openLeadEmailInMailApp()">Open in Email App</button>
+                    <button onclick="copyLeadEmail()">Copy Email</button>
+                    <button onclick="generateLeadEmail(event)">Regenerate</button>
+                </div>
             </div>
         </div>
         <!-- Dashboard Section -->
@@ -819,6 +870,76 @@ async function writeSheetData(sheet, data) {
             fetchWeather();
             displayUsers();
         };
+
+        // Lead Response: generate a professional email from rough notes via AI
+        async function generateLeadEmail(event) {
+            if (event) event.preventDefault();
+            const notes = document.getElementById('leadNotes').value.trim();
+            if (!notes) {
+                alert('Please type your rough response first.');
+                return;
+            }
+            const btn = document.getElementById('generateEmailBtn');
+            const status = document.getElementById('leadEmailStatus');
+            btn.disabled = true;
+            status.style.display = 'block';
+            status.textContent = 'Drafting your email...';
+            try {
+                const currentUser = users.find(u => u.email === localStorage.getItem('loggedInUser'));
+                const response = await fetch('/api/draft-email', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        leadName: document.getElementById('leadName').value.trim(),
+                        leadEmail: document.getElementById('leadEmail').value.trim(),
+                        regarding: document.getElementById('leadRegarding').value.trim(),
+                        notes: notes,
+                        tone: document.getElementById('leadTone').value,
+                        senderName: currentUser ? currentUser.name : ''
+                    })
+                });
+                const result = await response.json();
+                if (!result.success) {
+                    throw new Error(result.error || 'Failed to draft email.');
+                }
+                document.getElementById('draftSubject').value = result.subject;
+                document.getElementById('draftBody').value = result.body;
+                document.getElementById('leadEmailResult').style.display = 'block';
+                status.style.display = 'none';
+            } catch (error) {
+                console.error('Error generating email:', error);
+                status.textContent = 'Error: ' + error.message;
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // Lead Response: open the drafted email in the user's mail app
+        function openLeadEmailInMailApp() {
+            const to = document.getElementById('leadEmail').value.trim();
+            const subject = encodeURIComponent(document.getElementById('draftSubject').value);
+            const body = encodeURIComponent(document.getElementById('draftBody').value);
+            window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
+        }
+
+        // Lead Response: copy the drafted email to the clipboard
+        async function copyLeadEmail() {
+            const subject = document.getElementById('draftSubject').value;
+            const body = document.getElementById('draftBody').value;
+            const text = `Subject: ${subject}\n\n${body}`;
+            try {
+                await navigator.clipboard.writeText(text);
+                alert('Email copied to clipboard!');
+            } catch (error) {
+                const helper = document.createElement('textarea');
+                helper.value = text;
+                document.body.appendChild(helper);
+                helper.select();
+                document.execCommand('copy');
+                document.body.removeChild(helper);
+                alert('Email copied to clipboard!');
+            }
+        }
 
         // Login function
         function login() {
